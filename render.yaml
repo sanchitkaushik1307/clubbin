@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: clubbin-api
+    env: node
+    plan: starter
+    buildCommand: npm install && npm run build:shared && npm run db:generate && npm run build:api
+    startCommand: npm run db:deploy --workspace=apps/api && npm run start --workspace=apps/api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: API_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: COOKIE_SECRET
+        generateValue: true

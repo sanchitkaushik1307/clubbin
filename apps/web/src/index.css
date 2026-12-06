@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: #101014;
+    color: #FAF8FF;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    letter-spacing: -0.025em;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.clubbin-ambient {
+  background:
+    radial-gradient(620px circle at 12% 10%, rgba(155, 107, 255, 0.14), transparent 55%),
+    radial-gradient(540px circle at 88% 18%, rgba(255, 94, 156, 0.11), transparent 55%),
+    radial-gradient(480px circle at 50% 92%, rgba(85, 184, 255, 0.08), transparent 60%);
+}
+
+.border-hairline {
+  border: 1px solid rgba(250, 248, 255, 0.09);
+}
+
+.border-hairline-b {
+  border-bottom: 1px solid rgba(250, 248, 255, 0.09);
+}
+
+.border-hairline-t {
+  border-top: 1px solid rgba(250, 248, 255, 0.09);
+}
+
+.border-hairline-r {
+  border-right: 1px solid rgba(250, 248, 255, 0.09);
+}
+
+.border-hairline-l {
+  border-left: 1px solid rgba(250, 248, 255, 0.09);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #101014;
+}
+::-webkit-scrollbar-thumb {
+  background: #2C2C3A;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3F3F52;
+}

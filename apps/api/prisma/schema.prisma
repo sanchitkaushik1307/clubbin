@@ -1,0 +1,867 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum Gender {
+  WOMAN
+  MAN
+  NON_BINARY
+  PREFER_NOT_TO_SAY
+}
+
+enum LookingForType {
+  INDIVIDUAL_PARTNER
+  JOIN_GROUP
+  CREATE_GROUP
+}
+
+enum VenueType {
+  NIGHTCLUB
+  ROOFTOP_BAR
+  LOUNGE
+  LIVE_MUSIC_VENUE
+  BREWERY
+  FESTIVAL_GROUND
+}
+
+enum VenueVerificationStatus {
+  VERIFIED
+  USER_SUBMITTED
+  UNVERIFIED
+}
+
+enum PlanType {
+  INDIVIDUAL
+  GROUP
+}
+
+enum PlanStatus {
+  ACTIVE
+  CANCELLED
+  EXPIRED
+  COMPLETED
+}
+
+enum LikeDirection {
+  LIKE
+  PASS
+}
+
+enum MatchStatus {
+  ACTIVE
+  UNMATCHED
+  BLOCKED
+}
+
+enum GroupStatus {
+  OPEN
+  FULL
+  CLOSED
+  EXPIRED
+}
+
+enum GroupMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum JoinRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum ConversationType {
+  DIRECT_MATCH
+  GROUP
+}
+
+enum ReportTargetType {
+  USER
+  MESSAGE
+  GROUP
+  PLAN
+}
+
+enum ReportReason {
+  HARASSMENT
+  FAKE_PROFILE
+  SPAM_OR_SCAM
+  INAPPROPRIATE_CONTENT
+  SAFETY_CONCERN
+  UNDERAGE_SUSPECTED
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum VerificationType {
+  EMAIL
+  AGE_SELF_ATTESTED
+  IDENTITY_PROVIDER
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum NotificationType {
+  MATCH_CREATED
+  INCOMING_LIKE
+  GROUP_JOIN_REQUEST
+  GROUP_REQUEST_ACCEPTED
+  NEW_MESSAGE
+  PLAN_REMINDER
+  PLAN_UPDATED
+  SAFETY_ALERT
+}
+
+enum SubscriptionTier {
+  FREE
+  CLUBBIN_PLUS
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  CREATED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum PromotionStatus {
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+// ============================================================================
+// CORE USER & AUTH MODELS
+// ============================================================================
+
+model User {
+  id                  String        @id @default(uuid()) @db.Uuid
+  email               String        @unique
+  passwordHash        String?
+  googleId            String?       @unique
+  role                UserRole      @default(USER)
+  status              AccountStatus @default(ACTIVE)
+  emailVerified       Boolean       @default(false)
+  dateOfBirth         DateTime      @db.Date
+  acceptedTermsAt     DateTime
+  privacyPolicyVersion String       @default("2026-01")
+  onboardingCompleted Boolean       @default(false)
+  isDemo              Boolean       @default(false)
+  lastActiveAt        DateTime      @default(now())
+  deletedAt           DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  profile             UserProfile?
+  preferences         UserPreference?
+  preferredAreas      UserPreferredArea[]
+  musicPreferences    UserMusicPreference[]
+  interests           UserInterest[]
+  plans               ClubbingPlan[]
+  likesSent           Like[]                @relation("LikesSent")
+  likesReceived       Like[]                @relation("LikesReceived")
+  matchesAsUserA      Match[]               @relation("MatchUserA")
+  matchesAsUserB      Match[]               @relation("MatchUserB")
+  groupsOwned         Group[]               @relation("GroupOwner")
+  groupMemberships    GroupMember[]
+  groupJoinRequests   GroupJoinRequest[]
+  conversationMembers ConversationMember[]
+  messagesSent        Message[]
+  blocksInitiated     Block[]               @relation("Blocker")
+  blocksReceived      Block[]               @relation("Blocked")
+  reportsSubmitted    Report[]              @relation("Reporter")
+  reportsAgainst      Report[]              @relation("ReportedUser")
+  verifications       Verification[]
+  notifications       Notification[]
+  subscriptions       Subscription[]
+  payments            Payment[]
+  auditLogs           AdminAuditLog[]       @relation("AdminActor")
+  emailTokens         EmailVerificationToken[]
+  passwordResetTokens PasswordResetToken[]
+  refreshSessions     RefreshSession[]
+  planShareTokens     PlanShareToken[]
+
+  @@index([email])
+  @@index([status, onboardingCompleted])
+  @@index([deletedAt])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UserProfile {
+  id                     String   @id @default(uuid()) @db.Uuid
+  userId                 String   @unique @db.Uuid
+  nickname               String
+  gender                 Gender
+  showGenderOnProfile    Boolean  @default(true)
+  showAgeOnProfile       Boolean  @default(true)
+  bio                    String   @default("")
+  avatarId               String   @default("violet-aria")
+  avatarUrl              String?
+  socialEnergy           String?
+  personalityAnswers     Json     @default("[]")
+  cityId                 String   @db.Uuid
+  approximateLat         Float?
+  approximateLng         Float?
+  allowLocationProximity Boolean  @default(false)
+  isDiscoverable         Boolean  @default(true)
+  isIdentityVerified     Boolean  @default(false)
+  trustedContactName     String?
+  trustedContactPhone    String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  city City @relation(fields: [cityId], references: [id])
+
+  @@index([cityId, isDiscoverable])
+}
+
+model UserPreference {
+  id                      String           @id @default(uuid()) @db.Uuid
+  userId                  String           @unique @db.Uuid
+  nightlifeStyles         String[]         @default([])
+  lookingFor              LookingForType[] @default([INDIVIDUAL_PARTNER])
+  preferredAgeMin         Int              @default(21)
+  preferredAgeMax         Int              @default(35)
+  preferredPartnerGenders Gender[]         @default([])
+  preferredSocialEnergies String[]         @default([])
+  budgetMinInr            Int              @default(0)
+  budgetMaxInr            Int              @default(0)
+  notifyOnMatch           Boolean          @default(true)
+  notifyOnLike            Boolean          @default(true)
+  notifyOnMessage         Boolean          @default(true)
+  notifyOnGroup           Boolean          @default(true)
+  notifyOnPlan            Boolean          @default(true)
+  emailNotifications      Boolean          @default(true)
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================================
+// TAXONOMIES & LOCATIONS
+// ============================================================================
+
+model City {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  slug      String   @unique
+  state     String
+  country   String   @default("India")
+  timezone  String   @default("Asia/Kolkata")
+  latitude  Float
+  longitude Float
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  areas         Area[]
+  profiles      UserProfile[]
+  venues        Venue[]
+  plans         ClubbingPlan[]
+  groups        Group[]
+
+  @@index([isActive, sortOrder])
+}
+
+model Area {
+  id        String   @id @default(uuid()) @db.Uuid
+  cityId    String   @db.Uuid
+  name      String
+  slug      String
+  latitude  Float
+  longitude Float
+  isTrending Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  city           City                @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  userAreas      UserPreferredArea[]
+  venues         Venue[]
+  plans          ClubbingPlan[]
+  groups         Group[]
+
+  @@unique([cityId, slug])
+  @@index([cityId])
+}
+
+model UserPreferredArea {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  areaId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  area Area @relation(fields: [areaId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, areaId])
+}
+
+model MusicGenre {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  slug      String   @unique
+  createdAt DateTime @default(now())
+
+  users UserMusicPreference[]
+}
+
+model UserMusicPreference {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  genreId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  genre MusicGenre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, genreId])
+}
+
+model Interest {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  slug      String   @unique
+  createdAt DateTime @default(now())
+
+  users UserInterest[]
+}
+
+model UserInterest {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  interestId String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interest Interest @relation(fields: [interestId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, interestId])
+}
+
+// ============================================================================
+// VENUES & PROMOTIONS
+// ============================================================================
+
+model Venue {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  name                 String
+  slug                 String                  @unique
+  cityId               String                  @db.Uuid
+  areaId               String                  @db.Uuid
+  address              String
+  latitude             Float
+  longitude            Float
+  description          String
+  coverImageUrl        String?
+  musicCategories      String[]                @default([])
+  venueType            VenueType
+  websiteUrl           String?
+  operatingHours       String
+  entryInfo            String
+  officialGuestlistUrl String?
+  verificationStatus   VenueVerificationStatus @default(UNVERIFIED)
+  isDemo               Boolean                 @default(false)
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  city         City               @relation(fields: [cityId], references: [id])
+  area         Area               @relation(fields: [areaId], references: [id])
+  images       VenueImage[]
+  entryPolicy  VenueEntryPolicy?
+  plans        ClubbingPlan[]
+  groups       Group[]
+  promotions   Promotion[]
+
+  @@index([cityId, areaId])
+  @@index([verificationStatus])
+}
+
+model VenueImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  venueId   String   @db.Uuid
+  imageUrl  String
+  caption   String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@index([venueId])
+}
+
+model VenueEntryPolicy {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  venueId              String                  @unique @db.Uuid
+  minimumAge           Int                     @default(21)
+  dressCode            String                  @default("Smart casual / Clubwear")
+  stagEntryNote        String                  @default("Subject to venue discretion and evening cover policies.")
+  coupleEntryNote      String                  @default("Subject to venue rules and guest-list capacity.")
+  guestlistAvailable   Boolean                 @default(false)
+  registrationDeadline String?
+  requiresConfirmation Boolean                 @default(true)
+  disclaimer           String                  @default("Entry policies are solely controlled by the venue. CLUBBIN never guarantees admission or free entry.")
+  sourceStatus         VenueVerificationStatus @default(UNVERIFIED)
+  updatedAt            DateTime                @updatedAt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+}
+
+model Promotion {
+  id          String          @id @default(uuid()) @db.Uuid
+  venueId     String          @db.Uuid
+  title       String
+  tagline     String
+  isFeatured  Boolean         @default(false)
+  isSponsored Boolean         @default(false)
+  status      PromotionStatus @default(SCHEDULED)
+  startsAt    DateTime
+  endsAt      DateTime
+  impressions Int             @default(0)
+  clicks      Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@index([status, startsAt, endsAt])
+}
+
+// ============================================================================
+// CLUBBING PLANS & GROUPS
+// ============================================================================
+
+model ClubbingPlan {
+  id                  String     @id @default(uuid()) @db.Uuid
+  creatorId           String     @db.Uuid
+  title               String
+  cityId              String     @db.Uuid
+  areaId              String?    @db.Uuid
+  venueId             String?    @db.Uuid
+  customVenueName     String?
+  planDate            DateTime   @db.Date
+  startTime           String
+  endTime             String?
+  expiresAt           DateTime
+  planType            PlanType
+  musicGenres         String[]   @default([])
+  budgetPerPersonInr  Int        @default(0)
+  desiredParticipants Int        @default(2)
+  entryNotes          String     @default("")
+  description         String
+  status              PlanStatus @default(ACTIVE)
+  isDemo              Boolean    @default(false)
+  deletedAt           DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  creator     User            @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  city        City            @relation(fields: [cityId], references: [id])
+  area        Area?           @relation(fields: [areaId], references: [id])
+  venue       Venue?          @relation(fields: [venueId], references: [id])
+  preference  PlanPreference?
+  shareTokens PlanShareToken[]
+  reports     Report[]
+
+  @@index([cityId, status, planDate])
+  @@index([creatorId, status])
+  @@index([expiresAt])
+}
+
+model PlanPreference {
+  id               String   @id @default(uuid()) @db.Uuid
+  planId           String   @unique @db.Uuid
+  preferredAgeMin  Int      @default(21)
+  preferredAgeMax  Int      @default(35)
+  preferredGenders Gender[] @default([])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  plan ClubbingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+model PlanShareToken {
+  id          String   @id @default(uuid()) @db.Uuid
+  planId      String   @db.Uuid
+  userId      String   @db.Uuid
+  token       String   @unique
+  contactName String
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  plan ClubbingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Group {
+  id                 String      @id @default(uuid()) @db.Uuid
+  ownerId            String      @db.Uuid
+  name               String
+  description        String
+  photoUrl           String?
+  cityId             String      @db.Uuid
+  areaId             String?     @db.Uuid
+  venueId            String?     @db.Uuid
+  targetDate         DateTime    @db.Date
+  startTime          String      @default("22:00")
+  expiresAt          DateTime
+  preferredMusic     String[]    @default([])
+  desiredSize        Int
+  entryBudgetInr     Int         @default(0)
+  requiresApproval   Boolean     @default(true)
+  memberRequirements String      @default("")
+  status             GroupStatus @default(OPEN)
+  isDemo             Boolean     @default(false)
+  deletedAt          DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  owner        User               @relation("GroupOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  city         City               @relation(fields: [cityId], references: [id])
+  area         Area?              @relation(fields: [areaId], references: [id])
+  venue        Venue?             @relation(fields: [venueId], references: [id])
+  members      GroupMember[]
+  joinRequests GroupJoinRequest[]
+  conversation Conversation?
+  reports      Report[]
+
+  @@index([cityId, status, targetDate])
+  @@index([ownerId])
+}
+
+model GroupMember {
+  id       String          @id @default(uuid()) @db.Uuid
+  groupId  String          @db.Uuid
+  userId   String          @db.Uuid
+  role     GroupMemberRole @default(MEMBER)
+  joinedAt DateTime        @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model GroupJoinRequest {
+  id         String            @id @default(uuid()) @db.Uuid
+  groupId    String            @db.Uuid
+  userId     String            @db.Uuid
+  message    String            @default("")
+  status     JoinRequestStatus @default(PENDING)
+  reviewedAt DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([groupId, status])
+}
+
+// ============================================================================
+// MATCHMAKING & MESSAGING
+// ============================================================================
+
+model Like {
+  id         String        @id @default(uuid()) @db.Uuid
+  fromUserId String        @db.Uuid
+  toUserId   String        @db.Uuid
+  direction  LikeDirection
+  createdAt  DateTime      @default(now())
+
+  fromUser User @relation("LikesSent", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser   User @relation("LikesReceived", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, toUserId])
+  @@index([toUserId, direction])
+}
+
+model Match {
+  id           String      @id @default(uuid()) @db.Uuid
+  userAId      String      @db.Uuid
+  userBId      String      @db.Uuid
+  status       MatchStatus @default(ACTIVE)
+  matchScore   Float?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  userA        User          @relation("MatchUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB        User          @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  conversation Conversation?
+
+  @@unique([userAId, userBId])
+  @@index([userAId, status])
+  @@index([userBId, status])
+}
+
+model Conversation {
+  id        String           @id @default(uuid()) @db.Uuid
+  type      ConversationType
+  matchId   String?          @unique @db.Uuid
+  groupId   String?          @unique @db.Uuid
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  match   Match?               @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  group   Group?               @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  members ConversationMember[]
+  messages Message[]
+}
+
+model ConversationMember {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String    @db.Uuid
+  userId         String    @db.Uuid
+  lastReadAt     DateTime?
+  joinedAt       DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String    @id @default(uuid()) @db.Uuid
+  conversationId String    @db.Uuid
+  senderId       String    @db.Uuid
+  content        String
+  readByIds      String[]  @default([])
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  reports      Report[]
+
+  @@index([conversationId, createdAt])
+}
+
+// ============================================================================
+// SAFETY, MODERATION, VERIFICATION & NOTIFICATIONS
+// ============================================================================
+
+model Block {
+  id        String   @id @default(uuid()) @db.Uuid
+  blockerId String   @db.Uuid
+  blockedId String   @db.Uuid
+  reason    String?
+  createdAt DateTime @default(now())
+
+  blocker User @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model Report {
+  id              String           @id @default(uuid()) @db.Uuid
+  reporterId      String           @db.Uuid
+  targetType      ReportTargetType
+  targetUserId    String?          @db.Uuid
+  targetMessageId String?          @db.Uuid
+  targetGroupId   String?          @db.Uuid
+  targetPlanId    String?          @db.Uuid
+  reason          ReportReason
+  details         String
+  status          ReportStatus     @default(OPEN)
+  moderatorNotes  String?
+  resolvedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  reporter      User          @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetUser    User?         @relation("ReportedUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  targetMessage Message?      @relation(fields: [targetMessageId], references: [id], onDelete: SetNull)
+  targetGroup   Group?        @relation(fields: [targetGroupId], references: [id], onDelete: SetNull)
+  targetPlan    ClubbingPlan? @relation(fields: [targetPlanId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([targetUserId])
+}
+
+model Verification {
+  id          String             @id @default(uuid()) @db.Uuid
+  userId      String             @db.Uuid
+  type        VerificationType
+  status      VerificationStatus @default(PENDING)
+  providerRef String?
+  metadata    Json?
+  verifiedAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String
+  body      String
+  actionUrl String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+// ============================================================================
+// MONETISATION & ADMIN
+// ============================================================================
+
+model Subscription {
+  id                   String             @id @default(uuid()) @db.Uuid
+  userId               String             @db.Uuid
+  tier                 SubscriptionTier   @default(CLUBBIN_PLUS)
+  status               SubscriptionStatus @default(ACTIVE)
+  planCode             String             @default("monthly_499")
+  razorpaySubId        String?            @unique
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  cancelledAt          DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@index([userId, status])
+}
+
+model Payment {
+  id                 String        @id @default(uuid()) @db.Uuid
+  userId             String        @db.Uuid
+  subscriptionId     String?       @db.Uuid
+  amountInr          Int
+  currency           String        @default("INR")
+  status             PaymentStatus @default(CREATED)
+  razorpayOrderId    String        @unique
+  razorpayPaymentId  String?       @unique
+  razorpaySignature  String?
+  webhookVerified    Boolean       @default(false)
+  metadata           Json?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+}
+
+model AdminAuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  adminId    String   @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  admin User @relation("AdminActor", fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model SystemConfig {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

@@ -3,7 +3,7 @@ services:
     name: clubbin-api
     env: node
     plan: starter
-    buildCommand: npm install && npm run build:shared && npm run db:generate && npm run build:api
+    buildCommand: npm install --include=dev && npm run build:shared && npm run db:generate && npm run build:api
     startCommand: npm run db:deploy --workspace=apps/api && npm run start --workspace=apps/api
     healthCheckPath: /health
     envVars:

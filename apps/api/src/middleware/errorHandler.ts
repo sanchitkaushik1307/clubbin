@@ -39,6 +39,15 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
         },
       });
     }
+    if (err.code === 'P2003') {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_REFERENCE',
+          message: 'Referenced record does not exist.',
+        },
+      });
+    }
     if (err.code === 'P2025') {
       return res.status(404).json({
         success: false,
@@ -48,6 +57,19 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
         },
       });
     }
+  }
+
+  if (err instanceof Prisma.PrismaClientValidationError) {
+    return res.status(400).json({
+      success: false,
+      error: {
+        code: 'DATABASE_VALIDATION_ERROR',
+        message:
+          env.NODE_ENV === 'production'
+            ? 'Invalid request data.'
+            : err.message,
+      },
+    });
   }
 
   logger.error('Unhandled server error', {
